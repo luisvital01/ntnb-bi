@@ -880,6 +880,8 @@ var METRICS = {
 };
 // NTN-B: a coluna casada_bps é NTN-B − DAP (mesma chave 'casada', rótulo próprio)
 var CASADA_DAP = Object.assign({}, METRICS.casada, { label: 'Casada c/ DAP', titulo: 'Casada c/ DAP (bps &mdash; NTN-B &minus; DAP)' });
+// NTN-B: pct_cdi é o %CDI da B casada com DAP (carry de 1 dia da posição ÷ carry do CDI)
+var PCT_CDI_B = Object.assign({}, METRICS.pct_cdi, { label: '% CDI (B casada c/ DAP)', titulo: '% do CDI &mdash; B casada com DAP' });
 function lastDatesWith(mod, key, n) {
   var store = mod.M[key] || {}, out = [];
   for (var i = mod.dates.length - 1; i >= 0 && out.length < n; i--) {
@@ -1076,7 +1078,7 @@ var NTNB = CurveModule({
   key: 'ntnb', nome: 'NTN-B', root: 'mp-ntnb', csvUrl: 'dados/ntnb.csv', parse: parseLong,
   defaultTab: 'res',
   tabOrder: ['res', 'curva', 'fwd', 'hist', 'spr', 'dados'],
-  curveMetrics: [METRICS.taxa, METRICS.taxa_dap, CASADA_DAP, METRICS.implicita, METRICS.implicita_dap, METRICS.taxa_di_dur, METRICS.duration],
+  curveMetrics: [METRICS.taxa, METRICS.taxa_dap, CASADA_DAP, PCT_CDI_B, METRICS.implicita, METRICS.implicita_dap, METRICS.taxa_di_dur, METRICS.duration],
   fwdBases: [
     { key: 'taxa', label: 'Taxa real', short: '', rate: 'taxa', prazo: 'du', prazoLbl: 'DU' },
     { key: 'implicita', label: 'Infla&ccedil;&atilde;o impl&iacute;cita (DI na duration)', short: 'Impl.', rate: 'implicita', prazo: 'duration', prazoLbl: 'Dur',
@@ -1086,14 +1088,15 @@ var NTNB = CurveModule({
       semDado: 'Sem impl&iacute;cita via DAP nesta data (DAP da B3 indispon&iacute;vel)' }
   ],
   extraTabs: [
-    makeResumoTab({ metrics: ['taxa', 'casada', 'implicita', 'implicita_dap'], durationCol: true, defs: { casada: CASADA_DAP },
+    makeResumoTab({ metrics: ['taxa', 'casada', 'pct_cdi', 'implicita', 'implicita_dap'], durationCol: true, defs: { casada: CASADA_DAP, pct_cdi: PCT_CDI_B },
                     taxaRef: { key: 'taxa_dap', label: 'DAP' },
                     titulos: { implicita: 'Infla&ccedil;&atilde;o impl&iacute;cita (DI1 na duration)' },
-                    deltaNote: 'Taxa, casada e impl&iacute;citas em bps.' }),
-    makeSpreadTab({ label: 'Casada &amp; Impl&iacute;cita', nomeTitulo: 'NTN-B', metrics: ['casada', 'implicita', 'implicita_dap'], defs: { casada: CASADA_DAP },
+                    deltaNote: 'Taxa, casada e impl&iacute;citas em bps; % do CDI em pontos percentuais.' }),
+    makeSpreadTab({ label: 'Casada, % CDI &amp; Impl&iacute;cita', nomeTitulo: 'NTN-B', metrics: ['casada', 'pct_cdi', 'implicita', 'implicita_dap'], defs: { casada: CASADA_DAP, pct_cdi: PCT_CDI_B },
                     taxaRef: { key: 'taxa_dap', label: 'DAP', desc: 'DAP (B3) do vencimento equivalente (interpolado quando n&atilde;o h&aacute; vencimento exato)' },
                     hint: 'Casada/implícita disponíveis de {ini} a {fim} (início do histórico de DI1/DAP na base B3).',
                     titulos: { casada: 'Casada c/ DAP (bps) &mdash; taxa NTN-B ANBIMA &minus; DAP ajuste B3',
+                               pct_cdi: '% do CDI &mdash; B casada com DAP: carry de 1 dia da posi&ccedil;&atilde;o (B + DAP tomado) &divide; carry do CDI',
                                implicita: 'Infla&ccedil;&atilde;o impl&iacute;cita via DI &mdash; (1 + DI1 na duration) / (1 + NTN-B) &minus; 1',
                                implicita_dap: 'Infla&ccedil;&atilde;o impl&iacute;cita via DAP &mdash; (1 + DI1 no vencimento) / (1 + DAP) &minus; 1' } })
   ],
@@ -1102,9 +1105,10 @@ var NTNB = CurveModule({
            '&#9888; = DI extrapolado (base DI) ou DAP interpolado (base DAP).',
   formatoHtml: '<b>Formato longo:</b> uma linha por data_referencia &times; data_vencimento<br>' +
                '<b>Colunas:</b> data_referencia, data_vencimento, taxa_pct_aa, pu, du, duration_du, duration_mod, taxa_di_dur, implicita_pct, di_extrapolado, ' +
-               'taxa_dap, casada_bps, taxa_di_venc, implicita_dap_pct, dap_interpolado<br>' +
+               'taxa_dap, casada_bps, taxa_di_venc, implicita_dap_pct, dap_interpolado, pct_cdi<br>' +
                '<b>Impl&iacute;cita</b> = (1 + DI1 interpolado na duration) / (1 + taxa real NTN-B) &minus; 1 &middot; ' +
-               '<b>Casada</b> = taxa NTN-B &minus; DAP, em bps &middot; <b>Impl&iacute;cita via DAP</b> = (1 + DI1 no vencimento) / (1 + DAP) &minus; 1',
+               '<b>Casada</b> = taxa NTN-B &minus; DAP, em bps &middot; <b>Impl&iacute;cita via DAP</b> = (1 + DI1 no vencimento) / (1 + DAP) &minus; 1<br>' +
+               '<b>% CDI</b> (B casada c/ DAP) = (carry B + carry DAP tomado) / carry CDI, 1 dia &uacute;til, sobre 10.000 NTN-B com DAP equivalente por duration',
   extraStatus: function(mod) {
     function desde(k) { var s = mod.M[k] || {}, ds = mod.dates.filter(function(d) { return s[d] && Object.keys(s[d]).length; }); return ds.length ? fmt(ds[0]) : '&ndash;'; }
     return [['Impl&iacute;cita desde', desde('implicita')], ['DAP desde', desde('taxa_dap')]];
