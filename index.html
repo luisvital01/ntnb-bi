@@ -816,7 +816,8 @@ var LONG_COLS = { taxa: 'taxa_pct_aa', pu: 'pu', du: 'du', duration: 'duration_d
                   taxa_di_dur: 'taxa_di_dur', implicita: 'implicita_pct', di_extrap: 'di_extrapolado',
                   taxa_over: 'taxa_over', cdi: 'cdi_pct_aa', pct_cdi_proj: 'pct_cdi_proj', di_interp: 'di_interpolado',
                   taxa_dap: 'taxa_dap', taxa_di_venc: 'taxa_di_venc', implicita_dap: 'implicita_dap_pct', dap_interp: 'dap_interpolado',
-                  pct_cdi_casado: 'pct_cdi_casado' };
+                  pct_cdi_casado: 'pct_cdi_casado',
+                  carry_seca: 'carry_seca_bps', carry_dap: 'carry_dap_bps', qtd_dap: 'qtd_dap' };
 function parseLong(text, opts) {
   opts = opts || {};
   var lines = text.split(/\r?\n/).filter(function(l) { return l.trim() !== ''; });
@@ -882,6 +883,16 @@ var METRICS = {
 var CASADA_DAP = Object.assign({}, METRICS.casada, { label: 'Casada c/ DAP', titulo: 'Casada c/ DAP (bps &mdash; NTN-B &minus; DAP)' });
 // NTN-B: pct_cdi é o %CDI da B casada com DAP (carry de 1 dia da posição ÷ carry do CDI)
 var PCT_CDI_B = Object.assign({}, METRICS.pct_cdi, { label: '% CDI (B casada c/ DAP)', titulo: '% do CDI &mdash; B casada com DAP' });
+// Carry de 1 dia útil em bps (NTN-B seca e DAP) e contratos de DAP para hedge de 10.000 NTN-B
+var CARRY_SECA = { key: 'carry_seca', label: 'Carry NTN-B seca (bps)', titulo: 'Carry NTN-B seca (bps, 1 dia)', unit: 'bps', semDadoHint: SEM_DI,
+                   fmt: function(v, ax) { return ax ? v.toFixed(2) : v.toFixed(3) + ' bps'; },
+                   cell: function(v) { return v.toFixed(3); }, delta: null };
+var CARRY_DAP  = { key: 'carry_dap', label: 'Carry B/DAP (bps)', titulo: 'Carry do DAP (bps por contrato, 1 dia)', unit: 'bps', semDadoHint: SEM_DI,
+                   fmt: function(v, ax) { return ax ? v.toFixed(2) : v.toFixed(3) + ' bps'; },
+                   cell: function(v) { return v.toFixed(3); }, delta: null };
+var QTD_DAP    = { key: 'qtd_dap', label: 'Contratos DAP (hedge)', titulo: 'Contratos de DAP para hedge de 10.000 NTN-B', unit: 'contratos', semDadoHint: SEM_DI,
+                   fmt: function(v, ax) { return ax ? v.toFixed(0) : v.toFixed(0) + ' contratos'; },
+                   cell: function(v) { return v.toFixed(0); }, delta: null };
 function lastDatesWith(mod, key, n) {
   var store = mod.M[key] || {}, out = [];
   for (var i = mod.dates.length - 1; i >= 0 && out.length < n; i--) {
@@ -1078,7 +1089,8 @@ var NTNB = CurveModule({
   key: 'ntnb', nome: 'NTN-B', root: 'mp-ntnb', csvUrl: 'dados/ntnb.csv', parse: parseLong,
   defaultTab: 'res',
   tabOrder: ['res', 'curva', 'fwd', 'hist', 'spr', 'dados'],
-  curveMetrics: [METRICS.taxa, METRICS.taxa_dap, CASADA_DAP, PCT_CDI_B, METRICS.implicita, METRICS.implicita_dap, METRICS.taxa_di_dur, METRICS.duration],
+  curveMetrics: [METRICS.taxa, METRICS.taxa_dap, CASADA_DAP, PCT_CDI_B, CARRY_SECA, CARRY_DAP, QTD_DAP,
+                 METRICS.implicita, METRICS.implicita_dap, METRICS.taxa_di_dur, METRICS.duration],
   fwdBases: [
     { key: 'taxa', label: 'Taxa real', short: '', rate: 'taxa', prazo: 'du', prazoLbl: 'DU' },
     { key: 'implicita', label: 'Infla&ccedil;&atilde;o impl&iacute;cita (DI na duration)', short: 'Impl.', rate: 'implicita', prazo: 'duration', prazoLbl: 'Dur',
@@ -1088,15 +1100,20 @@ var NTNB = CurveModule({
       semDado: 'Sem impl&iacute;cita via DAP nesta data (DAP da B3 indispon&iacute;vel)' }
   ],
   extraTabs: [
-    makeResumoTab({ metrics: ['taxa', 'casada', 'pct_cdi', 'implicita', 'implicita_dap'], durationCol: true, defs: { casada: CASADA_DAP, pct_cdi: PCT_CDI_B },
+    makeResumoTab({ metrics: ['taxa', 'casada', 'pct_cdi', 'carry_seca', 'carry_dap', 'implicita_dap'], durationCol: true,
+                    defs: { casada: CASADA_DAP, pct_cdi: PCT_CDI_B, carry_seca: CARRY_SECA, carry_dap: CARRY_DAP },
                     taxaRef: { key: 'taxa_dap', label: 'DAP' },
                     titulos: { implicita: 'Infla&ccedil;&atilde;o impl&iacute;cita (DI1 na duration)' },
                     deltaNote: 'Taxa, casada e impl&iacute;citas em bps; % do CDI em pontos percentuais.' }),
-    makeSpreadTab({ label: 'Casada, % CDI &amp; Impl&iacute;cita', nomeTitulo: 'NTN-B', metrics: ['casada', 'pct_cdi', 'implicita', 'implicita_dap'], defs: { casada: CASADA_DAP, pct_cdi: PCT_CDI_B },
+    makeSpreadTab({ label: 'Casada, % CDI, Carry &amp; Impl&iacute;cita', nomeTitulo: 'NTN-B',
+                    metrics: ['casada', 'pct_cdi', 'carry_seca', 'carry_dap', 'implicita', 'implicita_dap'],
+                    defs: { casada: CASADA_DAP, pct_cdi: PCT_CDI_B, carry_seca: CARRY_SECA, carry_dap: CARRY_DAP },
                     taxaRef: { key: 'taxa_dap', label: 'DAP', desc: 'DAP (B3) do vencimento equivalente (interpolado quando n&atilde;o h&aacute; vencimento exato)' },
                     hint: 'Casada/implícita disponíveis de {ini} a {fim} (início do histórico de DI1/DAP na base B3).',
                     titulos: { casada: 'Casada c/ DAP (bps) &mdash; taxa NTN-B ANBIMA &minus; DAP ajuste B3',
                                pct_cdi: '% do CDI &mdash; B casada com DAP: carry de 1 dia da posi&ccedil;&atilde;o (B + DAP tomado) &divide; carry do CDI',
+                               carry_seca: 'Carry NTN-B seca (bps) &mdash; rendimento de 1 dia da B (juro real + IPCA pr&oacute;-rata) menos o CDI, sobre o DV01 da B',
+                               carry_dap: 'Carry B/DAP (bps por contrato) &mdash; o mesmo para o DAP do vencimento (taxa de ajuste B3)',
                                implicita: 'Infla&ccedil;&atilde;o impl&iacute;cita via DI &mdash; (1 + DI1 na duration) / (1 + NTN-B) &minus; 1',
                                implicita_dap: 'Infla&ccedil;&atilde;o impl&iacute;cita via DAP &mdash; (1 + DI1 no vencimento) / (1 + DAP) &minus; 1' } })
   ],
@@ -1105,10 +1122,12 @@ var NTNB = CurveModule({
            '&#9888; = DI extrapolado (base DI) ou DAP interpolado (base DAP).',
   formatoHtml: '<b>Formato longo:</b> uma linha por data_referencia &times; data_vencimento<br>' +
                '<b>Colunas:</b> data_referencia, data_vencimento, taxa_pct_aa, pu, du, duration_du, duration_mod, taxa_di_dur, implicita_pct, di_extrapolado, ' +
-               'taxa_dap, casada_bps, taxa_di_venc, implicita_dap_pct, dap_interpolado, pct_cdi<br>' +
+               'taxa_dap, casada_bps, taxa_di_venc, implicita_dap_pct, dap_interpolado, pct_cdi, carry_seca_bps, carry_dap_bps, qtd_dap<br>' +
                '<b>Impl&iacute;cita</b> = (1 + DI1 interpolado na duration) / (1 + taxa real NTN-B) &minus; 1 &middot; ' +
                '<b>Casada</b> = taxa NTN-B &minus; DAP, em bps &middot; <b>Impl&iacute;cita via DAP</b> = (1 + DI1 no vencimento) / (1 + DAP) &minus; 1<br>' +
-               '<b>% CDI</b> (B casada c/ DAP) = (carry B + carry DAP tomado) / carry CDI, 1 dia &uacute;til, sobre 10.000 NTN-B com DAP equivalente por duration',
+               '<b>% CDI</b> (B casada c/ DAP) = (carry B + carry DAP tomado) / carry CDI, 1 dia &uacute;til, sobre 10.000 NTN-B com DAP equivalente por duration<br>' +
+               '<b>Carry seca (bps)</b> = [(1+B)<sup>1/252</sup> &times; (1+IPCA)<sup>1/DU m&ecirc;s</sup> &minus; (1+CDI)<sup>1/252</sup>] / (duration mod. &times; 1 bp) &middot; ' +
+               '<b>Carry B/DAP (bps)</b> = mesma conta com a taxa do DAP e a duration do DAP (DU/252/(1+DAP))',
   extraStatus: function(mod) {
     function desde(k) { var s = mod.M[k] || {}, ds = mod.dates.filter(function(d) { return s[d] && Object.keys(s[d]).length; }); return ds.length ? fmt(ds[0]) : '&ndash;'; }
     return [['Impl&iacute;cita desde', desde('implicita')], ['DAP desde', desde('taxa_dap')]];
@@ -1239,7 +1258,10 @@ var DL_CAMPOS = [   // chave interna (mod.M) → rótulo e nome da coluna no arq
   { k: 'taxa_dap',     lbl: 'Taxa DAP',               col: 'taxa_dap' },
   { k: 'taxa_di_venc', lbl: 'DI no vencimento',       col: 'taxa_di_venc' },
   { k: 'implicita_dap', lbl: 'Impl&iacute;cita via DAP', col: 'implicita_dap_pct' },
-  { k: 'dap_interp',   lbl: 'DAP interpolado (0/1)',  col: 'dap_interpolado' }
+  { k: 'dap_interp',   lbl: 'DAP interpolado (0/1)',  col: 'dap_interpolado' },
+  { k: 'carry_seca',   lbl: 'Carry NTN-B seca (bps)', col: 'carry_seca_bps' },
+  { k: 'carry_dap',    lbl: 'Carry B/DAP (bps)',      col: 'carry_dap_bps' },
+  { k: 'qtd_dap',      lbl: 'Contratos DAP (hedge)',  col: 'qtd_dap' }
 ];
 var XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 
